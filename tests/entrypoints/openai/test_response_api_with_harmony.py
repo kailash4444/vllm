@@ -6,7 +6,6 @@ import time
 
 import pytest
 import pytest_asyncio
-import regex as re
 import requests
 from openai import BadRequestError, NotFoundError, OpenAI
 
@@ -450,7 +449,11 @@ async def test_web_search(client: OpenAI, model_name: str):
 async def test_code_interpreter(client: OpenAI, model_name: str):
     response = await client.responses.create(
         model=model_name,
-        input="Multiply 64548*15151 using builtin python interpreter.",
+        input=("Sort 3 variables in ascending order: "
+               "`var_a=9999999967*9999999769` "
+               "`var_b=9999999943*9999999781` "
+               "`var_c=9999999929*9999999787`. "
+               "Show only the sorted variable names with `<`."),
         tools=[{
             "type": "code_interpreter",
             "container": {
@@ -462,14 +465,10 @@ async def test_code_interpreter(client: OpenAI, model_name: str):
     assert response.status == "completed"
     for item in response.output:
         if item.type == "message":
-            output_string = item.content[0].text
-            last_index = output_string.rfind('9')
-            if last_index != -1:
-                index = output_string.rfind('9', 0, last_index)
-            else:
-                index = -1
-            assert parse_integer_from_string(
-                output_string[index:]) == 977966748
+            output_string = item.content[0].text.replace(" ",
+                                                         "").replace("\n", "")
+            print("output_string: ", output_string, flush=True)
+            assert "var_c<var_b<var_a" in output_string
 
 
 def get_weather(latitude, longitude):
