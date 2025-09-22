@@ -459,6 +459,7 @@ async def test_code_interpreter(client: OpenAI, model_name: str):
                 "type": "auto"
             }
         }],
+        temperature=0.5,  # More deterministic output in response
     )
     assert response is not None
     assert response.status == "completed"
