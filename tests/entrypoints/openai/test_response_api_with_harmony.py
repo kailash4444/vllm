@@ -449,9 +449,10 @@ async def test_web_search(client: OpenAI, model_name: str):
 async def test_code_interpreter(client: OpenAI, model_name: str):
     response = await client.responses.create(
         model=model_name,
-        input=("What's the first 4 digits after the decimal point of "
+        input=("Using code interpreter to calculate "
+               "the first 4 digits after the decimal point of "
                "cube root of `19910212 * 20250910`? "
-               "Show only the digits."),
+               "The result only contains 4 digits."),
         tools=[{
             "type": "code_interpreter",
             "container": {
