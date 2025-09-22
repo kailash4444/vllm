@@ -102,6 +102,7 @@ class HarmonyPythonTool(Tool):
             return
 
         self.python_tool = PythonTool()
+        logger.info_once("Code interpreter tool initialized")
 
     async def validate(self):
         if not self.enabled:
