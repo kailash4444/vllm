@@ -307,10 +307,10 @@ def as_seq_cls_model(cls: _T) -> _T:
                 hidden_size,
                 config.num_labels,
                 bias=False,
-                params_dtype=torch.float32,
+                params_dtype=vllm_config.model_config.head_dtype,
                 quant_config=quant_config,
                 prefix=maybe_prefix(prefix, "score"),
-            )
+                return_bias=False)
 
             pooler_config = vllm_config.model_config.pooler_config
             assert pooler_config is not None
