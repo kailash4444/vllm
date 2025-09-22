@@ -9,7 +9,9 @@ from tokenizers import Tokenizer
 from tokenizers.decoders import DecodeStream
 from transformers import PreTrainedTokenizerFast
 
+from vllm.config import VllmConfig
 from vllm.logger import init_logger
+from vllm.reasoning import ReasoningParser, ReasoningParserManager
 from vllm.transformers_utils.detokenizer_utils import (
     AnyTokenizer, convert_prompt_ids_to_tokens, detokenize_incrementally)
 from vllm.utils import length_from_prompt_token_ids_or_embeds
@@ -46,6 +48,7 @@ class IncrementalDetokenizer:
     @classmethod
     def from_new_request(
         cls,
+        vllm_config: VllmConfig,
         tokenizer: Optional[AnyTokenizer],
         request: EngineCoreRequest,
     ) -> "IncrementalDetokenizer":
@@ -59,15 +62,20 @@ class IncrementalDetokenizer:
         if USE_FAST_DETOKENIZER and isinstance(tokenizer,
                                                PreTrainedTokenizerFast):
             # Fast tokenizer => use tokenizers library DecodeStream.
-            return FastIncrementalDetokenizer(tokenizer, request)
+            return FastIncrementalDetokenizer(vllm_config=vllm_config,
+                                              tokenizer=tokenizer,
+                                              request=request)
 
         # Fall back to slow python-based incremental detokenization.
-        return SlowIncrementalDetokenizer(tokenizer, request)
+        return SlowIncrementalDetokenizer(vllm_config=vllm_config,
+                                          tokenizer=tokenizer,
+                                          request=request)
 
 
 class BaseIncrementalDetokenizer(IncrementalDetokenizer, ABC):
 
-    def __init__(self, request: EngineCoreRequest):
+    def __init__(self, vllm_config: VllmConfig, tokenizer: AnyTokenizer,
+                 request: EngineCoreRequest):
         super().__init__()
 
         # Stop strings
@@ -87,6 +95,11 @@ class BaseIncrementalDetokenizer(IncrementalDetokenizer, ABC):
 
         # Generation data
         self.output_text = ""
+        self.reasoning_parser: Optional[ReasoningParser] = None
+        if vllm_config.structured_outputs_config.reasoning_parser:
+            reasoning_parser = ReasoningParserManager.get_reasoning_parser(
+                vllm_config.structured_outputs_config.reasoning_parser)
+            self.reasoning_parser = reasoning_parser(tokenizer)
 
     def update(self, new_token_ids: list[int],
                stop_terminated: bool) -> Optional[str]:
@@ -128,6 +141,9 @@ class BaseIncrementalDetokenizer(IncrementalDetokenizer, ABC):
         # 2) Evaluate stop strings.
         stop_string = None
         if self.stop and len(self.output_token_ids) > self.min_tokens:
+            if (rp := self.reasoning_parser) and not rp.is_reasoning_end(
+                    self.token_ids):
+                return None
             stop = check_stop_strings(
                 output_text=self.output_text,
                 new_char_count=len(self.output_text) - stop_check_offset,
@@ -164,9 +180,12 @@ class BaseIncrementalDetokenizer(IncrementalDetokenizer, ABC):
 
 class FastIncrementalDetokenizer(BaseIncrementalDetokenizer):
 
-    def __init__(self, tokenizer: PreTrainedTokenizerFast,
+    def __init__(self, vllm_config: VllmConfig,
+                 tokenizer: PreTrainedTokenizerFast,
                  request: EngineCoreRequest):
-        super().__init__(request)
+        super().__init__(vllm_config=vllm_config,
+                         tokenizer=tokenizer._tokenizer,
+                         request=request)
 
         sampling_params = request.sampling_params
         assert sampling_params is not None
@@ -177,7 +196,6 @@ class FastIncrementalDetokenizer(BaseIncrementalDetokenizer):
             skip_special_tokens=self.skip_special_tokens)
 
         self.tokenizer: Tokenizer = tokenizer._tokenizer
-
         # Find a safe place to start.
         prompt_token_ids = request.prompt_token_ids or []
         prompt_suffix = prompt_token_ids
@@ -254,8 +272,11 @@ class FastIncrementalDetokenizer(BaseIncrementalDetokenizer):
 
 class SlowIncrementalDetokenizer(BaseIncrementalDetokenizer):
 
-    def __init__(self, tokenizer: AnyTokenizer, request: EngineCoreRequest):
-        super().__init__(request)
+    def __init__(self, vllm_config: VllmConfig, tokenizer: AnyTokenizer,
+                 request: EngineCoreRequest):
+        super().__init__(vllm_config=vllm_config,
+                         tokenizer=tokenizer,
+                         request=request)
 
         self.tokenizer = tokenizer
         params = request.sampling_params
