@@ -22,7 +22,7 @@ vLLM also supports model implementations that are available in Transformers. You
 Currently, the Transformers backend works for the following:
 
 - Modalities: embedding models, language models and vision-language models*
-- Architectures: encoder-only, decoder-only
+- Architectures: encoder-only, decoder-only, mixture-of-experts
 - Attention types: full attention and/or sliding attention
 
 _*Vision-language models currently accept only image inputs. Support for video inputs will be added in a future release._
@@ -31,6 +31,8 @@ If the Transformers model implementation follows all the steps in [writing a cus
 
 - All the features listed in the [compatibility matrix](../features/compatibility_matrix.md#feature-x-feature)
 - Any combination of the following vLLM parallelisation schemes:
+    - Data parallel
+    - Expert parallel
     - Pipeline parallel
     - Tensor parallel
 
